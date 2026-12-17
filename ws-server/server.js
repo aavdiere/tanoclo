@@ -222,11 +222,17 @@ async function sendToDevice(deviceId, wsMessage) {
 }
 
 function broadcastTime() {
-    log('debug', 'Broadcasting time to all devices...');
+    log('debug', 'Broadcasting time to all bridges...');
     const nowSec = Math.floor(Date.now() / 1000);
     const timePayload = coap.encodeTimeProtobuf(nowSec);
 
     for (const [deviceId, info] of clients.entries()) {
+        // Bridges only, as docs/websocket.md describes. A radio device behind
+        // the bridge (valve, thermostat) has its own entry here after its
+        // auth/token, but it reads the time itself with GET time after each
+        // login; a NON to it costs a wake-up train on the radio link for
+        // nothing.
+        if (!(deviceId.startsWith('IB') || deviceId.startsWith('GW') || deviceId.includes('BRIDGE'))) continue;
         const coapBytes = coap.buildResponse({
             code: coap.CODE_CONTENT,
             payload: timePayload,
