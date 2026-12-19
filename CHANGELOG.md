@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 - feat(found): register a device a bridge paired and reported (POST found) at its first auth request or first message with a serial
+- feat(setup): create an empty home and add its Internet Bridge by serial in the Setup Portal, without the tado cloud import
 
 ## [0.10.3] - 2026-11-27
 
