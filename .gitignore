@@ -21,4 +21,5 @@ test_config.json
 *scratch*
 /.ota/
 .vitest/
-.projectmem
+.projectmem# TLS certificate and key for nginx (docker-compose.yml mounts ./ssl)
+/ssl/
