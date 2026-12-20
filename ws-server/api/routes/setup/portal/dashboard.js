@@ -438,6 +438,17 @@ router.get('/dashboard', adminAuth, async (req, res) => {
                                                     ${locationFields('home_' + h.id, hasLocation(h) ? h.latitude : '', hasLocation(h) ? h.longitude : '')}
                                                     <button type="button" class="btn btn-success btn-sm mt-2" onclick="saveHomeLocation(${h.id})" data-i18n="homes.save_location">Save location</button>
                                                 </div>
+                                                ${h.ib_serial ? `
+                                                <div class="mt-3 border-top pt-2">
+                                                    <span class="text-info small" data-i18n="homes.fw_title">Bridge firmware</span>
+                                                    <div class="input-group input-group-sm mt-1" style="max-width: 32rem;">
+                                                        <input type="file" id="fw_file_${h.id}" accept=".bin,application/octet-stream" class="form-control bg-dark text-white border-secondary">
+                                                        <button class="btn btn-outline-warning" id="fw_btn_${h.id}" onclick="updateBridgeFirmware(${h.id}, '${h.ib_serial}')" data-i18n="homes.fw_update">Update</button>
+                                                    </div>
+                                                    <div class="small text-secondary mt-1" data-i18n="homes.fw_hint">Choose the .bin file of the bridge firmware. The bridge checks and installs it, restarts, and goes back to the old firmware by itself if the new one does not work.</div>
+                                                    <div class="progress mt-2 d-none" id="fw_prog_${h.id}" style="max-width: 32rem; height: 0.8rem;"><div class="progress-bar bg-warning" id="fw_bar_${h.id}" style="width: 0%"></div></div>
+                                                    <div class="small mt-1" id="fw_msg_${h.id}"></div>
+                                                </div>` : ''}
                                             </td>
                                         </tr>
                                     </tbody>
@@ -1251,6 +1262,51 @@ router.get('/dashboard', adminAuth, async (req, res) => {
                         const longitude = document.getElementById('home_' + homeId + '_lon').value;
                         const result = await apiCall('/setup/homes/' + homeId + '/location', 'POST', { latitude, longitude });
                         if (result && result.success) location.reload();
+                    }
+                    // Bridge firmware update: cheap check here, the server checks again.
+                    async function checkFwFile(file) {
+                        const tr = (k, d) => (window.t ? window.t(k, d) : d);
+                        if (file.size < 0x224 || file.size > 448 * 1024 || file.size % 4) {
+                            throw new Error(tr('homes.fw_bad_size', 'This is not a bridge firmware image (wrong size).'));
+                        }
+                        const dv = new DataView(await file.slice(0x200, 0x220).arrayBuffer());
+                        if (dv.getUint32(0, true) !== 0x31445442) {
+                            throw new Error(tr('homes.fw_bad_file', 'This is not a bridge firmware image. Choose the tado-bridge.bin built from the firmware.'));
+                        }
+                    }
+                    async function updateBridgeFirmware(homeId, serial) {
+                        const tr = (k, d) => (window.t ? window.t(k, d) : d);
+                        const input = document.getElementById('fw_file_' + homeId);
+                        const btn = document.getElementById('fw_btn_' + homeId);
+                        const msg = document.getElementById('fw_msg_' + homeId);
+                        const prog = document.getElementById('fw_prog_' + homeId);
+                        const bar = document.getElementById('fw_bar_' + homeId);
+                        const file = input.files[0];
+                        msg.className = 'small mt-1';
+                        if (!file) { msg.textContent = tr('homes.fw_no_file', 'Choose a .bin file first.'); msg.className += ' text-danger'; return; }
+                        try { await checkFwFile(file); } catch (e) { msg.textContent = e.message; msg.className += ' text-danger'; return; }
+                        if (!confirm(tr('homes.fw_confirm', 'Install this firmware on the bridge? It restarts, and the home is offline for a few minutes.') + '\n' + serial + ': ' + file.name)) return;
+                        btn.disabled = true; input.disabled = true;
+                        prog.classList.remove('d-none'); bar.style.width = '0%';
+                        try {
+                            const res = await fetch('/setup/bridges/' + serial + '/firmware', {
+                                method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file
+                            });
+                            const first = await res.json().catch(() => ({}));
+                            if (!res.ok) throw new Error(first.error || ('HTTP ' + res.status));
+                            for (;;) {
+                                await new Promise(r => setTimeout(r, 2000));
+                                const st = await (await fetch('/setup/bridges/' + serial + '/firmware')).json();
+                                const pct = st.blocks ? Math.round(100 * st.block / st.blocks) : 0;
+                                bar.style.width = (st.state === 'done' ? 100 : pct) + '%';
+                                msg.textContent = st.phase + ': ' + (st.message || '') + (st.state === 'running' ? ' (' + st.block + '/' + st.blocks + ')' : '');
+                                if (st.state === 'done') { msg.className += ' text-success'; break; }
+                                if (st.state === 'failed') { msg.className += ' text-danger'; break; }
+                            }
+                        } catch (e) {
+                            msg.textContent = e.message; msg.className += ' text-danger';
+                        }
+                        btn.disabled = false; input.disabled = false;
                     }
                     async function addBridge(homeId) {
                         const serial = document.getElementById('bridge_serial_' + homeId).value.trim().toUpperCase();
