@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- feat(setup): a home made in the Setup Portal needs its location: search the address (OpenStreetMap Nominatim, through the server) or use the browser's location; existing homes can change theirs, and a home at 0/0 is flagged
 - feat(found): register a device a bridge paired and reported (POST found) at its first auth request or first message with a serial
 - feat(setup): create an empty home and add its Internet Bridge by serial in the Setup Portal, without the tado cloud import
 - feat(send-raw): optional waitAck/timeoutMs returns the device's CoAP ACK
